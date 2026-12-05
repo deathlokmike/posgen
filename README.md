@@ -8,10 +8,10 @@ A Rust CLI that turns album artwork and track lists into print-ready posters. Re
 
 ## Quick start
 
-Open the [example album file](examples/album.toml), edit the metadata, and place your artwork next to it as `cover.png`. The `cover` field accepts PNG, JPEG, or WebP artwork and can point to an absolute path or a path relative to the TOML file. Set the album title, artist, year, genre, and tracks in playback order.
+Open the [example album file](examples/data.toml), edit the metadata, and place your artwork next to it as `cover.jpeg`. The `cover` field accepts PNG, JPEG, or WebP artwork and can point to an absolute path or a path relative to the TOML file. Set the album title, artist, year, genre, and tracks in playback order.
 
 ```sh
-cargo run --release -- render examples/album.toml --size 30x40 --out posters
+cargo run --release -- render examples/data.toml --size 30x40 --out posters
 ```
 
 This exports all four layouts at 300 DPI. Each PNG filename includes the album title, frame size, and layout, for example `The Death of Peace of Mind - 30x40-paper.png`. Titles retain their capitalization, spaces, and Cyrillic characters. The CLI shortens long titles and replaces characters that are invalid in filenames.
@@ -22,7 +22,7 @@ To render a collection, put a `data.toml` file in each album directory and pass 
 cargo run --release -- render posters --out output
 ```
 
-The CLI finds albums recursively and writes all PNGs directly into `output/`. Choose a different output directory if a filename already exists. Layouts render and compress in parallel, with fewer concurrent jobs for larger prints to limit memory use.
+The CLI finds albums recursively and writes all PNGs directly into `output/`. It replaces existing PNGs with the same filename. Albums and layouts render and compress in parallel, with fewer concurrent jobs for larger prints to limit memory use.
 
 ## Layouts
 
@@ -40,7 +40,7 @@ The `paper` layout also accepts `label` and `release_date` (a TOML date such as 
 To preview a single layout at a lower resolution:
 
 ```sh
-cargo run --release -- render examples/album.toml --style paper --size 40x60 --dpi 90 --out posters/preview
+cargo run --release -- render examples/data.toml --style paper --size 40x60 --dpi 90 --out posters/preview
 ```
 
 ## Print sizes

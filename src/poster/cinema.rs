@@ -1,4 +1,4 @@
-use image::{Rgb, RgbImage};
+use image::{Rgb, RgbImage, imageops};
 
 use super::{
     Album, Artwork, Fonts, Text, block, draw_right, heading, luma, mix, place_cover, saturation,
@@ -40,15 +40,27 @@ pub(super) fn render(
     );
 
     let release_label = format!("{} • {}", album.genre.to_uppercase(), album.year);
-    let footer = block(
-        Text::new(&fonts.condensed_bold, 23.0 * unit),
+    let release = block(
+        Text::new(&fonts.cinema, 31.0 * unit).condensed(0.75),
         &release_label,
         content,
     );
-    ensure!(footer.lines.len() <= 3, "The genre is too long to fit");
-    let footer_y = bottom - footer.height();
+    ensure!(release.lines.len() <= 2, "The genre is too long to fit");
+    let length = album.display_length().map(|value| {
+        block(
+            Text::new(&fonts.cinema, 31.0 * unit).condensed(0.75),
+            &format!("ALBUM LENGTH {value}"),
+            content,
+        )
+    });
+    let footer_height = length
+        .as_ref()
+        .map_or(0.0_f32, |block| block.height())
+        .max(release.height());
+    let footer_y = bottom - footer_height;
     let track_end = footer_y - 12.0 * unit;
-    let max_h = (height as f32 * 0.73).min(width as f32);
+    let cover_ratio = artwork.cover.height() as f32 / artwork.cover.width() as f32;
+    let max_h = (width as f32 * cover_ratio).min(height as f32);
     let art_gap = 26.0 * unit;
     let caption_height = title.height() + credit.height();
     let track_gap = 2.0 * unit;
@@ -63,15 +75,16 @@ pub(super) fn render(
         })
         .context("The track list is too long to fit at a readable size")?;
     let mut image = RgbImage::from_pixel(width, height, background);
+    let full_cover_height = max_h.round().max(1.0) as u32;
     place_cover(
         &mut image,
         artwork,
         (0, 0),
-        (width, cover_height as u32),
-        Some(background),
+        (width, full_cover_height),
+        None,
     );
-
     let caption_y = cover_height + art_gap;
+    soften_cover(&mut image, full_cover_height, caption_y, unit, background);
     draw_right(&credit, &mut image, right, caption_y, ink);
     draw_right(&title, &mut image, right, caption_y + credit.height(), ink);
     tracks.draw(
@@ -80,9 +93,61 @@ pub(super) fn render(
         caption_y + caption_height + track_gap,
         ink,
     );
-    draw_right(&footer, &mut image, right, footer_y, ink);
+    draw_right(&release, &mut image, right, footer_y, ink);
+    if let Some(length) = &length {
+        length.draw(&mut image, margin, footer_y, ink);
+    }
 
     Ok(image)
+}
+
+fn soften_cover(
+    image: &mut RgbImage,
+    cover_bottom: u32,
+    caption_top: f32,
+    unit: f32,
+    background: Rgb<u8>,
+) {
+    let start = (caption_top - 110.0 * unit).clamp(0.0, cover_bottom as f32 - 1.0) as u32;
+    let width = image.width();
+    let band_height = cover_bottom - start;
+    let band = imageops::crop_imm(image, 0, start, width, band_height);
+    // Blur at a fixed scale so the effect is consistent at preview and print sizes.
+    let small = imageops::resize(
+        &*band,
+        width.min(256),
+        ((band_height as f32 / width as f32) * width.min(256) as f32)
+            .round()
+            .max(1.0) as u32,
+        imageops::FilterType::Triangle,
+    );
+    let blur = imageops::resize(
+        &imageops::blur(&small, 2.3),
+        width,
+        band_height,
+        imageops::FilterType::Triangle,
+    );
+    let blend_edge = cover_bottom < image.height();
+    for y in start..cover_bottom {
+        let glass = smoothstep((y - start) as f32 / (caption_top - start as f32).max(1.0));
+        let edge = if blend_edge {
+            smoothstep(1.0 - (cover_bottom - 1 - y) as f32 / (68.0 * unit).max(1.0))
+        } else {
+            0.0
+        };
+        let opacity = 1.0 - (1.0 - 0.72 * glass) * (1.0 - edge);
+        let blur_amount = 1.0 - (1.0 - 0.68 * glass) * (1.0 - edge);
+        for x in 0..width {
+            let pixel = image.get_pixel_mut(x, y);
+            let softened = mix(*pixel, *blur.get_pixel(x, y - start), blur_amount);
+            *pixel = mix(softened, background, opacity);
+        }
+    }
+}
+
+fn smoothstep(value: f32) -> f32 {
+    let value = value.clamp(0.0, 1.0);
+    value * value * (3.0 - 2.0 * value)
 }
 
 struct Track<'a> {
@@ -108,9 +173,9 @@ impl<'a> Tracks<'a> {
         let columns = album.tracks.len().min(2);
         let column_width = (width - gap * (columns - 1) as f32) / columns as f32;
         let per_column = album.tracks.len().div_ceil(columns);
-        let mut size = 25.0;
-        while size >= 19.0 {
-            let body = Text::new(&fonts.cinema, (size + 1.0) * unit).condensed(0.75);
+        let mut size = 26.0;
+        while size >= 20.0 {
+            let body = Text::new(&fonts.open_sans, (size + 1.0) * unit);
             let number = Text::new(&fonts.cinema, size * 1.6 * unit).condensed(0.67);
             let row_height = number.size * 0.93;
             let number_space = number.width(&format!("{}.", album.tracks.len())) + 5.0 * unit;

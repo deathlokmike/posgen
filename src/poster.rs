@@ -8,7 +8,6 @@ use image::{DynamicImage, Rgb, RgbImage, imageops};
 use crate::{Album, Style, typography::Text};
 
 const OSWALD: &[u8] = include_bytes!("../assets/fonts/Oswald.ttf");
-const RUSSO: &[u8] = include_bytes!("../assets/fonts/RussoOne-Regular.ttf");
 const YANONE: &[u8] = include_bytes!("../assets/fonts/YanoneKaffeesatz.ttf");
 const PLEX: &[u8] = include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf");
 const ARIMO: &[u8] = include_bytes!("../assets/fonts/Arimo.ttf");
@@ -18,7 +17,7 @@ pub struct Fonts {
     text: FontRef<'static>,
     cinema: FontRef<'static>,
     condensed: FontRef<'static>,
-    condensed_bold: FontRef<'static>,
+    open_sans: FontRef<'static>,
     arimo: FontRef<'static>,
     arimo_bold: FontRef<'static>,
 }
@@ -28,12 +27,11 @@ impl Fonts {
         let mut title = FontRef::try_from_slice(OSWALD).context("Cannot load Oswald")?;
         title.set_variation(b"wght", 650.0);
         let text = FontRef::try_from_slice(PLEX).context("Cannot load IBM Plex Mono")?;
-        let cinema = FontRef::try_from_slice(RUSSO).context("Cannot load Russo One")?;
+        let cinema = FontRef::try_from_slice(include_bytes!("../assets/fonts/BebasNeue.ttf"))
+            .context("Cannot load Bebas Neue")?;
         let mut condensed =
             FontRef::try_from_slice(YANONE).context("Cannot load Yanone Kaffeesatz")?;
-        let mut condensed_bold = condensed.clone();
         condensed.set_variation(b"wght", 450.0);
-        condensed_bold.set_variation(b"wght", 700.0);
         let arimo = FontRef::try_from_slice(ARIMO).context("Cannot load Arimo")?;
         let mut arimo_bold = arimo.clone();
         arimo_bold.set_variation(b"wght", 700.0);
@@ -42,7 +40,8 @@ impl Fonts {
             text,
             cinema,
             condensed,
-            condensed_bold,
+            open_sans: FontRef::try_from_slice(include_bytes!("../assets/fonts/OpenSans.ttf"))
+                .context("Cannot load Open Sans")?,
             arimo,
             arimo_bold,
         })

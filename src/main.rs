@@ -5,6 +5,7 @@ use std::{
     fs,
     io::BufWriter,
     path::{Path, PathBuf},
+    sync::Mutex,
     thread,
 };
 
@@ -250,8 +251,9 @@ fn main() -> Result<()> {
 }
 
 fn render_input(input: &Path, size: FrameSize, style: Style, dpi: u32, out: &Path) -> Result<()> {
+    let publish_lock = &Mutex::new(());
     if !input.is_dir() {
-        return render_album(input, size, style, dpi, out);
+        return render_album(input, size, style, dpi, out, publish_lock);
     }
     let mut albums = Vec::new();
     collect_albums(input, &mut albums)?;
@@ -261,11 +263,31 @@ fn render_input(input: &Path, size: FrameSize, style: Style, dpi: u32, out: &Pat
         input.display()
     );
     albums.sort();
+    let workers = thread::available_parallelism()
+        .map_or(1, |cores| cores.get())
+        .min(albums.len());
     let mut failures = 0;
-    for path in &albums {
-        if let Err(error) = render_album(path, size, style, dpi, out) {
-            eprintln!("{}: {error:#}", path.display());
-            failures += 1;
+    for batch in albums.chunks(workers) {
+        let completed = thread::scope(|scope| {
+            batch
+                .iter()
+                .map(|path| {
+                    scope.spawn(move || {
+                        let result = render_album(path, size, style, dpi, out, publish_lock);
+                        (path, result)
+                    })
+                })
+                .collect::<Vec<_>>()
+                .into_iter()
+                .map(|handle| handle.join())
+                .collect::<Vec<_>>()
+        });
+        for result in completed {
+            let (path, result) = result.map_err(|_| anyhow::anyhow!("An album worker panicked"))?;
+            if let Err(error) = result {
+                eprintln!("{}: {error:#}", path.display());
+                failures += 1;
+            }
         }
     }
     ensure!(
@@ -291,7 +313,14 @@ fn collect_albums(directory: &Path, albums: &mut Vec<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-fn render_album(path: &Path, size: FrameSize, style: Style, dpi: u32, out: &Path) -> Result<()> {
+fn render_album(
+    path: &Path,
+    size: FrameSize,
+    style: Style,
+    dpi: u32,
+    out: &Path,
+    publish_lock: &Mutex<()>,
+) -> Result<()> {
     let (width, height) = size.pixels(dpi);
     let pixels = u64::from(width) * u64::from(height);
     ensure!(
@@ -321,13 +350,6 @@ fn render_album(path: &Path, size: FrameSize, style: Style, dpi: u32, out: &Path
         .map(|layout| out.join(format!("{title} - {cm_w}x{cm_h}-{}.png", layout.name())))
         .collect();
 
-    for file in &files {
-        ensure!(
-            file.symlink_metadata().is_err(),
-            "{} already exists. Choose a different --out directory",
-            file.display()
-        );
-    }
     fs::create_dir_all(out).with_context(|| format!("Cannot create {}", out.display()))?;
 
     let stage = |layout: Style| -> Result<tempfile::NamedTempFile> {
@@ -372,8 +394,19 @@ fn render_album(path: &Path, size: FrameSize, style: Style, dpi: u32, out: &Path
             staged.push(file?);
         }
     }
+    // Keep the layouts from concurrent albums from interleaving during replacement.
+    let _publish = publish_lock
+        .lock()
+        .map_err(|_| anyhow::anyhow!("Cannot publish PNG files after an album worker panicked"))?;
+    for destination in &files {
+        ensure!(
+            !destination.is_dir(),
+            "{} is a directory",
+            destination.display()
+        );
+    }
     for (file, destination) in staged.into_iter().zip(files) {
-        file.persist_noclobber(&destination)
+        file.persist(&destination)
             .with_context(|| format!("Cannot save {}", destination.display()))?;
         println!("{} — {width}×{height} px, {dpi} DPI", destination.display());
     }
