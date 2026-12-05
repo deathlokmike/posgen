@@ -1,0 +1,21 @@
+cover = "cover.jpeg"
+title = "Seeing in Stereo"
+artist = "Mike Wazowski"
+year = 2026
+genre = "Monster Rock"
+label = "Monstropolis Human Resources"
+release_date = 2026-02-25
+tracks = [
+    "There Was Only One Yesterday",
+    "Count Again, Sulley",
+    "My Eye Doctor Charges per Eye",
+    "Both Eyes Open for the Passport Photo",
+    "Left Eye (Solo)",
+    "Right Eye (Same Take)",
+    "They Put the Barcode over My Face Again",
+]
+
+# Optional track lengths shown in cinema and summed in paper when album_length is absent.
+durations = [
+    "01:01", "02:02", "03:20", "02:31", "00:42", "00:42", "03:07",
+]
